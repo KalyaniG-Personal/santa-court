@@ -66,6 +66,13 @@ void jingleBells() {   // E E E, E E E, E G C D E
   for (int i = 0; i < 13; i++) { if (notes[i]) tone(BUZZ, notes[i], durs[i]); delay(durs[i] + 40); }
 }
 
+void merryChristmas() {   // "We Wish You a Merry Christmas" (traditional carol, public domain)
+  const int N_D4=294, N_E4=330, N_FS4=370, N_G4=392, N_A4=440, N_B4=494, N_C5=523;
+  int notes[] = {N_D4, N_G4,N_G4,N_A4,N_G4,N_FS4, N_E4,N_E4, N_E4, N_A4,N_A4,N_B4,N_A4,N_G4, N_FS4,N_D4, N_D4, N_B4,N_B4,N_C5,N_B4,N_A4, N_G4,N_E4, N_D4,N_D4, N_E4,N_A4,N_FS4, N_G4};
+  int durs[]  = {300,300,150,150,150,150,300,300,300,300,150,150,150,150,300,300,300,300,150,150,150,150,300,300,150,150,300,300,300,600};
+  for (int i = 0; i < 30; i++) { tone(BUZZ, notes[i], durs[i] * 0.9); delay(durs[i] + 20); }
+}
+
 void sadTrombone() {
   int notes[] = {392, 370, 349, 330};
   for (int i = 0; i < 4; i++) { tone(BUZZ, notes[i], i == 3 ? 900 : 400); delay(i == 3 ? 950 : 450); }
@@ -88,7 +95,7 @@ long distanceCm() {
 
 // ---------- verdict ----------
 void showVerdict(String msg) {
-  // msg = "N,23,Coal for you" or "G,87,Peak elf vibes"
+  // msg = "N,23,Coal for you", "G,87,Peak elf vibes" or "S,85,Smile = 85/100!"
   int c1 = msg.indexOf(','), c2 = msg.indexOf(',', c1 + 1);
   if (c1 < 0 || c2 < 0) return;
   bool naughty = msg.charAt(0) == 'N';
@@ -100,7 +107,9 @@ void showVerdict(String msg) {
   lcd.setCursor(0, 1); lcd.print(text);
 
   flash(naughty, 6);
-  if (naughty) sadTrombone(); else jingleBells();
+  if (naughty) sadTrombone();
+  else if (msg.charAt(0) == 'S') merryChristmas();
+  else jingleBells();
   delay(6000);
 
   judging = false;

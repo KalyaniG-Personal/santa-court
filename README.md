@@ -1,58 +1,83 @@
 # 🎅 Santa's Court: The AI Naughty-or-Nice Judge
 
-**Step up to the booth. An AI Santa judges you live, gives you a verdict, a roast and a niceness score, and never saves your photo.**
+**Step up to the booth. An AI Santa looks at you, roasts your outfit, gives you a niceness score, and plays your verdict on a buzzer. It runs entirely on a laptop, costs nothing, and never saves a photo.**
 
-Built in one day at [Sundai Club](https://www.sundai.foundation/) (Christmas hardware hack, TQ Hacker House, Cambridge).
+Built solo in one day at [Sundai Club](https://www.sundai.foundation/) (Christmas hardware hack, TQ Hacker House, Cambridge).
+
+## What it does
+
+1. **You step up.** The camera spots a face and holds it for a second. A live window shows "SANTA'S COURT".
+2. **Santa judges.** The LCD and window switch to "Santa is judging you...".
+3. **The verdict lands** on screen, on the LCD, on the buzzer and out loud:
+
+| What you do | Score | Buzzer plays |
+|---|---|---|
+| Peace sign ✌️ | 90, NICE | Jingle Bells |
+| Smile 😊 | 85, NICE | We Wish You a Merry Christmas |
+| Frown 😠 | 25 or less, NAUGHTY | Sad trombone |
+| Anything else | The AI decides | Jingle Bells or sad trombone |
+
+Every verdict comes with three pieces of "evidence" about your outfit, props and background, plus a sentence to serve.
 
 ## How it works
 
-1. The camera notices someone looking at the booth for a second (or press Enter).
-2. A webcam snaps one photo, **kept in memory only**, never written to disk or uploaded anywhere except the vision model.
-3. A local vision model (Gemma 3 via Ollama, free and offline) judges your outfit, props and vibe: **NAUGHTY or NICE**, a score out of 100, three pieces of "evidence" and a sentence.
-4. The booth announces it with a red or green LED flash, Jingle Bells or a sad trombone, an LCD verdict, and Santa's voice.
+- **Roast:** Gemma 3 (4B), a vision model running locally through [Ollama](https://ollama.com). Free, offline, no API key.
+- **Smile:** OpenCV's face and smile detectors on the photo.
+- **Peace sign and frown:** a separate, strict yes/no question to the same local model.
+- **Booth hardware:** an Arduino Uno with a sensor shield drives a 16x2 I2C LCD and a buzzer, over USB serial.
 
-## Run it (laptop only, no hardware needed)
+## Privacy
+
+Photos never touch the disk. Each frame lives in memory, goes to the local model, and is dropped. Nothing leaves the laptop. The judge only jokes about clothes, props, gestures and background, never anyone's body, race, gender or age.
+
+## Run it (laptop only)
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/santa-court.git
+git clone https://github.com/KalyaniG-Personal/santa-court.git
 cd santa-court
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 
-# Free AI that runs on your Mac: install Ollama (ollama.com), then
+# Free local AI (about 3 GB, once)
+curl -fsSL https://ollama.com/install.sh | sh
 ollama pull gemma3:4b
 
 OUTPUTS=screen,speaker python3 naughty_nice_judge.py
 ```
 
-Look at the camera for a second and Santa judges you. (Prefer a key press? Add `TRIGGER=enter`.)
+Look at the camera for a second. Press control+C to stop.
 
 ## Full booth (Arduino)
 
 | Part | Sensor Shield V5.2 pin |
 |---|---|
-| Buzzer | row 8 (G, V, S) |
-| Ultrasonic HC-SR04 | Trig → S7, Echo → S4, VCC → V, GND → G |
-| LCD 1602 (I2C) | IIC header |
-| 3 red LEDs (with resistors) | S9, S10, S12 |
-| 3 green LEDs (with resistors) | S2, S5, S6 |
+| Buzzer | Column 8: G, V, S |
+| LCD 1602 with I2C backpack | IIC header: GND, 5V, SDA, SCL |
 
-1. Install the **LiquidCrystal I2C** library (Frank de Brabander) in the Arduino IDE.
-2. Upload `santa_booth.ino` to an Arduino Uno.
-3. Close the Serial Monitor, then run:
+1. In the Arduino IDE, install **LiquidCrystal I2C** by Frank de Brabander.
+2. Upload `santa_booth.ino` to an Arduino Uno. If your LCD backpack chip says **PCF8574AT**, change `0x27` to `0x3F`.
+3. Quit the Arduino IDE so the port is free, then run:
 
 ```bash
-export ARDUINO_PORT=/dev/cu.usbmodemXXXX   # from: ls /dev/cu.usb*
-OUTPUTS=screen,speaker,arduino python3 naughty_nice_judge.py
+ARDUINO_PORT=/dev/cu.usbmodem1101 OUTPUTS=screen,arduino,speaker python3 naughty_nice_judge.py
 ```
+
+Test the buzzer from the Arduino Serial Monitor (9600 baud): `G,90,Test`, `S,85,Smile`, `N,20,Coal`.
+
+## Options
+
+| Setting | What it does |
+|---|---|
+| `CAMERA=1` | Use a second (external) webcam |
+| `TRIGGER=enter` | Press Enter to judge instead of face detection |
+| `PREVIEW=0` | Hide the camera window |
+| `AI_WIDTH=384` | Smaller photo for faster verdicts |
+| `SMILE_NEIGHBORS=15` / `30` | Easier / stricter smile detection |
+| `OLLAMA_MODEL=...` | Use a different local vision model |
 
 ## Make your own judge
 
-Change `PROMPT` in `naughty_nice_judge.py`: Halloween judge, office HR judge, dog-show judge...
-
-## Privacy
-
-Photos never touch the disk. Each frame lives in RAM, is sent to the model once, and is dropped. Only the text verdict is kept. The judge is told to roast clothes, props and vibe only, never anyone's body, race, gender or age.
+Change `PROMPT` and `apply_house_rules` in `naughty_nice_judge.py`: a Halloween judge, a dog-show judge, an office HR judge.
 
 ## License
 
