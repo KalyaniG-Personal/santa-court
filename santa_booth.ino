@@ -23,7 +23,7 @@ const int GREENS[3] = {2, 5, 6};
 const int TRIGGER_CM = 80;                 // someone closer than this...
 const unsigned long HOLD_MS = 1000;        // ...for this long = judge them
 const unsigned long COOLDOWN_MS = 15000;   // wait between judgments
-const unsigned long JUDGE_TIMEOUT_MS = 20000; // give up if the laptop never answers
+const unsigned long JUDGE_TIMEOUT_MS = 60000; // give up if the laptop never answers
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 unsigned long nearSince = 0, lastTrigger = 0;

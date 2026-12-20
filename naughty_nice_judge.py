@@ -9,10 +9,9 @@ PRIVACY: photos are never written to disk or posted anywhere. The frame lives in
 goes to the vision model once, and is dropped. Only the text verdict goes to the web.
 
 Setup:
-  pip install anthropic opencv-python requests pyserial
-  optional: pip install mediapipe pyttsx3
-  export GITHUB_TOKEN=github_pat_...   # FREE: GitHub Models (token with models:read)
-  # or: export ANTHROPIC_API_KEY=...   # paid: Claude
+  pip install -r requirements.txt
+  FREE (default): install Ollama from ollama.com, then:  ollama pull gemma3:4b
+  or paid Claude:  export ANTHROPIC_API_KEY=...
   export ARDUINO_PORT=/dev/tty.usbmodem1101   # Windows: COM3. Leave unset to use Enter key
   export WEBHOOK_URL=https://your-app.vercel.app/api/verdict   # optional leaderboard
   export OUTPUTS=screen,arduino,speaker
@@ -34,13 +33,14 @@ Reply ONLY with JSON:
  "evidence": ["3 short funny bullet points"], "sentence": "one-line punishment or reward",
  "lcd": "max 16 chars, a punchy summary for a tiny screen"}"""
 
-GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
-GITHUB_MODEL = os.getenv("GITHUB_MODEL", "openai/gpt-4o-mini")   # free tier via GitHub Models
-if GITHUB_TOKEN:
-    client = None
-else:
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "gemma3:4b")      # free, runs on this Mac
+USE_CLAUDE = bool(os.getenv("ANTHROPIC_API_KEY"))
+if USE_CLAUDE:
     import anthropic                       # only needed for the paid Claude path
     client = anthropic.Anthropic()
+else:
+    client = None
 arduino = None
 
 # ---------- input ----------
@@ -142,8 +142,8 @@ def someone_there(frame):
 
 # ---------- AI ----------
 def judge(jpg_bytes):
-    if GITHUB_TOKEN:
-        return judge_github(jpg_bytes)
+    if not USE_CLAUDE:
+        return judge_ollama(jpg_bytes)
     msg = client.messages.create(
         model=MODEL, max_tokens=400,
         messages=[{"role": "user", "content": [
@@ -152,26 +152,70 @@ def judge(jpg_bytes):
             {"type": "text", "text": PROMPT},
         ]}],
     )
-    text = msg.content[0].text
-    return json.loads(text[text.find("{"): text.rfind("}") + 1])
+    return parse_verdict(msg.content[0].text)
 
-def judge_github(jpg_bytes):
-    """Free path: GitHub Models (OpenAI-compatible). Needs a GitHub token with models:read."""
-    img = "data:image/jpeg;base64," + base64.b64encode(jpg_bytes).decode()
+GAME_SYSTEM = ("You are the host of a light-hearted Christmas costume game at a hackathon. "
+               "Players volunteer to be judged. You never identify anyone and never comment on faces, "
+               "bodies, race, gender or age. You only joke about visible clothing, accessories, objects, "
+               "background and pose. Always answer with a single JSON object and nothing else.")
+
+FALLBACKS = [
+    {"verdict": "NICE", "score": 77, "evidence": ["Showed up to a hackathon on a Sunday",
+     "Brought festive energy", "Did not break the build (yet)"], "sentence": "One extra cookie.",
+     "lcd": "Elf-approved!"},
+    {"verdict": "NAUGHTY", "score": 31, "evidence": ["Suspiciously calm during a live demo",
+     "Laptop has 47 open tabs", "Pushed straight to main"], "sentence": "Coal, and a code review.",
+     "lcd": "Coal incoming"},
+]
+
+def parse_verdict(text):
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end == -1:
+        raise ValueError("no JSON in reply")
+    v = json.loads(text[start:end + 1])
+    v["verdict"] = "NAUGHTY" if "NAUGHTY" in str(v.get("verdict", "")).upper() else "NICE"
+    v["score"] = int(v.get("score", 50))
+    v.setdefault("evidence", ["Santa is still deliberating"])
+    v.setdefault("sentence", "Santa will be watching.")
+    v.setdefault("lcd", v["verdict"])
+    return v
+
+def check_ollama():
+    """Fail early with a clear message if Ollama or the model is missing."""
+    try:
+        tags = requests.get(f"{OLLAMA_URL}/api/tags", timeout=3).json()
+    except Exception:
+        raise SystemExit("Ollama isn't running. Open the Ollama app (or run: ollama serve), then try again.")
+    names = [m.get("name", "") for m in tags.get("models", [])]
+    if not any(n == OLLAMA_MODEL or n.startswith(OLLAMA_MODEL + ":") for n in names):
+        raise SystemExit(f"Model {OLLAMA_MODEL} not downloaded yet. Run:  ollama pull {OLLAMA_MODEL}")
+    print(f"AI: {OLLAMA_MODEL} on this Mac (free)")
+
+def judge_ollama(jpg_bytes):
+    """Free path: a vision model running locally in Ollama. No account, no key, no limits."""
+    import random
     r = requests.post(
-        "https://models.github.ai/inference/chat/completions",
-        headers={"Authorization": f"Bearer {GITHUB_TOKEN}", "Content-Type": "application/json"},
-        json={"model": GITHUB_MODEL, "max_tokens": 400, "messages": [{"role": "user", "content": [
-            {"type": "text", "text": PROMPT},
-            {"type": "image_url", "image_url": {"url": img, "detail": "low"}},
-        ]}]},
-        timeout=30,
+        f"{OLLAMA_URL}/api/chat",
+        json={"model": OLLAMA_MODEL, "stream": False, "format": "json",
+              "options": {"temperature": 0.9},
+              "messages": [
+                  {"role": "system", "content": GAME_SYSTEM},
+                  {"role": "user", "content": PROMPT,
+                   "images": [base64.b64encode(jpg_bytes).decode()]},
+              ]},
+        timeout=120,
     )
-    if r.status_code == 429:
-        raise RuntimeError("GitHub Models free limit hit - wait a minute and try again")
-    r.raise_for_status()
-    text = r.json()["choices"][0]["message"]["content"]
-    return json.loads(text[text.find("{"): text.rfind("}") + 1])
+    if r.status_code >= 400:
+        raise RuntimeError(f"Ollama error {r.status_code}: {r.text[:300]}")
+    try:
+        text = r.json().get("message", {}).get("content", "") or ""
+    except ValueError:
+        text = r.text
+    try:
+        return parse_verdict(text)
+    except Exception:
+        print(f"[model said, not JSON] {text[:200]!r}  -> using a backup verdict")
+        return random.choice(FALLBACKS)
 
 # ---------- outputs ----------
 def out_screen(v):
@@ -209,11 +253,16 @@ OUTPUT_FNS = {"screen": out_screen, "arduino": out_arduino, "speaker": out_speak
 # ---------- main ----------
 def main():
     connect_arduino()
-    if not GITHUB_TOKEN and not os.getenv("ANTHROPIC_API_KEY"):
-        raise SystemExit("No key found. Run:  source .env   (it should contain export GITHUB_TOKEN=github_pat_...)")
+    if not USE_CLAUDE:
+        check_ollama()
     cam_index = int(os.getenv("CAMERA", "0"))
     cam = cv2.VideoCapture(cam_index)
-    ok, _ = cam.read()
+    ok = False
+    for _ in range(30):                    # Mac cameras need a moment to warm up
+        ok, _ = cam.read()
+        if ok:
+            break
+        time.sleep(0.1)
     if not ok:
         raise SystemExit(f"Camera {cam_index} not working. Allow camera access for Terminal in "
                          "System Settings > Privacy & Security > Camera, quit Terminal fully (Cmd+Q), "

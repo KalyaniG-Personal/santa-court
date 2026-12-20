@@ -8,19 +8,19 @@ Built in one day at [Sundai Club](https://www.sundai.foundation/) (Christmas har
 
 1. The camera notices someone looking at the booth for a second (or press Enter).
 2. A webcam snaps one photo, **kept in memory only**, never written to disk or uploaded anywhere except the vision model.
-3. A vision model judges your outfit, props and vibe: **NAUGHTY or NICE**, a score out of 100, three pieces of "evidence" and a sentence.
-4. The booth announces it with Jingle Bells or a sad trombone, an LCD verdict, and Santa's voice.
+3. A local vision model (Gemma 3 via Ollama, free and offline) judges your outfit, props and vibe: **NAUGHTY or NICE**, a score out of 100, three pieces of "evidence" and a sentence.
+4. The booth announces it with a red or green LED flash, Jingle Bells or a sad trombone, an LCD verdict, and Santa's voice.
 
 ## Run it (laptop only, no hardware needed)
 
 ```bash
-git clone https://github.com/KalyaniG-Personal/santa-court.git
+git clone https://github.com/YOUR_USERNAME/santa-court.git
 cd santa-court
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 
-# Free: a GitHub token with the "Models: read-only" permission
-export GITHUB_TOKEN=github_pat_...
+# Free AI that runs on your Mac: install Ollama (ollama.com), then
+ollama pull gemma3:4b
 
 OUTPUTS=screen,speaker python3 naughty_nice_judge.py
 ```
@@ -32,10 +32,10 @@ Look at the camera for a second and Santa judges you. (Prefer a key press? Add `
 | Part | Sensor Shield V5.2 pin |
 |---|---|
 | Buzzer | row 8 (G, V, S) |
+| Ultrasonic HC-SR04 | Trig → S7, Echo → S4, VCC → V, GND → G |
 | LCD 1602 (I2C) | IIC header |
-| Optional: 3 red LEDs (with resistors) | S9, S10, S12 |
-| Optional: 3 green LEDs (with resistors) | S2, S5, S6 |
-| Optional: ultrasonic HC-SR04 | Trig → S7, Echo → S4, VCC → V, GND → G |
+| 3 red LEDs (with resistors) | S9, S10, S12 |
+| 3 green LEDs (with resistors) | S2, S5, S6 |
 
 1. Install the **LiquidCrystal I2C** library (Frank de Brabander) in the Arduino IDE.
 2. Upload `santa_booth.ino` to an Arduino Uno.
