@@ -14,7 +14,7 @@ Built in one day at [Sundai Club](https://www.sundai.foundation/) (Christmas har
 ## Run it (laptop only, no hardware needed)
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/santa-court.git
+git clone https://github.com/KalyaniG-Personal/santa-court.git
 cd santa-court
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
