@@ -1,0 +1,4 @@
+anthropic
+opencv-python<5
+requests
+pyserial
